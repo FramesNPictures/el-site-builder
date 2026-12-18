@@ -1,0 +1,12 @@
+name: Fixture Site
+url: http://fixture.test
+taxonomies: [tags]
+menus:
+  header:
+    - page: /news
+    - label: Docs
+      page: /docs
+      children:
+        - page: /docs/install
+redirects:
+  /old-news: /news

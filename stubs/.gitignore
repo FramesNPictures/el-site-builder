@@ -1,0 +1,16 @@
+/.phpunit.cache
+/node_modules
+/public/build
+/public/hot
+/public/media
+/public/storage
+/vendor
+/build
+/.serverless
+/.site.sqlite*
+.env
+.env.backup
+.env.production
+.phpunit.result.cache
+npm-debug.log
+.DS_Store

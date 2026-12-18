@@ -1,0 +1,56 @@
+{
+    "name": "framesnpictures/el-site-builder",
+    "description": "Build Laravel + Livewire sites from folders of Markdown and YAML, compiled to SQLite, for AWS Lambda or Laravel Forge.",
+    "type": "library",
+    "license": "MIT",
+    "minimum-stability": "dev",
+    "prefer-stable": true,
+    "authors": [
+        {
+            "name": "Chris Cynarski",
+            "email": "chris@cynarski.net"
+        }
+    ],
+    "require": {
+        "php": "^8.4",
+        "ext-pdo_sqlite": "*",
+        "bref/bref": "^3.0",
+        "bref/laravel-bridge": "^3.1",
+        "laravel/framework": "^13.0",
+        "laravel/tinker": "^3.0",
+        "league/commonmark": "^2.10",
+        "livewire/livewire": "^4.4",
+        "symfony/yaml": "^8.0",
+        "tempest/highlight": "^2.30"
+    },
+    "require-dev": {
+        "laravel/pint": "^1.27",
+        "phpunit/phpunit": "^12.5"
+    },
+    "autoload": {
+        "psr-4": {
+            "Fnp\\ElSiteBuilder\\": "src/"
+        },
+        "files": [
+            "src/helpers.php"
+        ]
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Fnp\\ElSiteBuilder\\Tests\\": "tests/"
+        }
+    },
+    "bin": [
+        "bin/site"
+    ],
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Fnp\\ElSiteBuilder\\SiteBuilderServiceProvider"
+            ]
+        }
+    },
+    "scripts": {
+        "test": "phpunit"
+    }
+}

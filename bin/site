@@ -1,0 +1,214 @@
+#!/usr/bin/env php
+<?php
+
+/*
+ * el-site-builder's command line, for what comes before the Laravel application exists.
+ *
+ *     vendor/bin/site init [directory] [--name="My Site"] [--description=…] [--url=…] [--install] [--force]
+ *
+ * Creates the site project in the directory (default: the current one): artisan, public/,
+ * vite.config.js, serverless.yml, .env with a new APP_KEY, and
+ * sites/ with a home page, an about page and a home layout. Existing files are kept unless --force.
+ * composer.json gets the Site\ namespace and the build/dev/watch scripts (or is created, requiring this
+ * package). With --install it then runs composer install, npm install and the first site:build.
+ *
+ * Everything else is `php artisan site:*` (build, watch, new, export).
+ */
+
+define('STUBS', realpath(__DIR__.'/../stubs'));
+
+$argv = $_SERVER['argv'];
+array_shift($argv);
+$command = $argv[0] ?? 'help';
+
+[$arguments, $options] = parseArguments(array_slice($argv, 1));
+
+exit(match ($command) {
+    'init', 'new' => init($arguments[0] ?? '.', $options),
+    'help', '--help', '-h' => help(),
+    default => fail("Unknown command [{$command}].\n\n".usage()),
+});
+
+function init(string $directory, array $options): int
+{
+    $project = rtrim($directory, '/') ?: '.';
+
+    if (! is_dir($project) && ! mkdir($project, 0755, true)) {
+        return fail("Cannot create {$project}");
+    }
+
+    $project = realpath($project);
+    $force = isset($options['force']);
+    $name = (string) ($options['name'] ?? ucwords(str_replace(['-', '_'], ' ', basename($project))));
+    $description = (string) ($options['description'] ?? "{$name}: a site built with el-site-builder.");
+    $url = (string) ($options['url'] ?? 'http://localhost:8000');
+
+    $values = [
+        '{{SITE_NAME}}' => $name,
+        '{{SITE_DESCRIPTION}}' => $description,
+        '{{SITE_URL}}' => $url,
+        '{{SITE_NAME_YAML}}' => json_encode($name, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        '{{SITE_DESCRIPTION_YAML}}' => json_encode($description, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        '{{SITE_URL_YAML}}' => json_encode($url, JSON_UNESCAPED_SLASHES),
+    ];
+
+    $hasContent = is_dir($project.'/sites/content') && ! $force;
+    $created = $kept = 0;
+
+    out("\n  <b>Creating {$name}</b> in {$project}\n");
+
+    $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(STUBS, FilesystemIterator::SKIP_DOTS));
+
+    foreach ($files as $file) {
+        $relative = substr($file->getPathname(), strlen(STUBS) + 1);
+        $target = $project.'/'.$relative;
+
+        // An existing site keeps its content: no starter pages
+        if ((file_exists($target) && ! $force) || (str_starts_with($relative, 'sites/content/') && $hasContent)) {
+            $kept++;
+
+            continue;
+        }
+
+        @mkdir(dirname($target), 0755, true);
+        $contents = strtr(file_get_contents($file->getPathname()), $values);
+        file_put_contents($target, $contents);
+        chmod($target, fileperms($file->getPathname()) & 0777);
+        out("  <g>+</g> {$relative}");
+        $created++;
+    }
+
+    if (! file_exists($project.'/.env') || $force) {
+        $env = preg_replace('/^APP_KEY=.*$/m', 'APP_KEY=base64:'.base64_encode(random_bytes(32)), file_get_contents($project.'/.env.example'));
+        $env = str_replace('APP_NAME="'.$name.'"', 'APP_NAME="'.addcslashes($name, '"').'"', $env);
+        file_put_contents($project.'/.env', $env);
+        out('  <g>+</g> .env (with a new APP_KEY)');
+    }
+
+    updateComposer($project, $options);
+    out("  <g>~</g> composer.json (Site\\ namespace, scripts)\n");
+    out("  {$created} files created".($kept ? ", {$kept} kept" : '').'.');
+
+    if (isset($options['install'])) {
+        return install($project);
+    }
+
+    $cd = $directory === '.' ? '' : '    cd '.escapeshellarg($directory)."\n";
+    out(<<<TXT
+
+  Next:
+{$cd}    composer install        # or composer dump-autoload, if the package is already installed
+    npm install
+    php artisan site:build
+    composer dev            # serve + site:watch + vite; `composer watch` behind lerd or valet
+
+TXT);
+
+    return 0;
+}
+
+function updateComposer(string $project, array $options): void
+{
+    $file = $project.'/composer.json';
+    $composer = is_file($file) ? json_decode(file_get_contents($file), true) : [
+        'name' => 'site/'.preg_replace('/[^a-z0-9-]+/', '-', strtolower(basename($project))),
+        'type' => 'project',
+        'minimum-stability' => 'dev',
+        'prefer-stable' => true,
+        'require' => [],
+    ];
+
+    if (isset($options['path'])) {
+        $composer['repositories'] = array_values(array_filter($composer['repositories'] ?? [], fn ($r) => ($r['url'] ?? null) !== $options['path']));
+        $composer['repositories'][] = ['type' => 'path', 'url' => $options['path'], 'options' => ['symlink' => true]];
+    }
+
+    $composer['require']['php'] ??= '^8.4';
+    $composer['require']['framesnpictures/el-site-builder'] ??= isset($options['path']) ? '@dev' : '*';
+    $composer['autoload']['psr-4']['Site\\'] = 'sites/app/';
+    $composer['scripts']['post-autoload-dump'] = array_values(array_unique(array_merge(
+        $composer['scripts']['post-autoload-dump'] ?? [],
+        ['Illuminate\\Foundation\\ComposerScripts::postAutoloadDump', '@php artisan package:discover --ansi'],
+    )));
+    $composer['scripts']['build'] = ['@php artisan site:build --strict', 'npm run build'];
+    $composer['scripts']['dev'] = [
+        'Composer\\Config::disableProcessTimeout',
+        'npx concurrently -c "#93c5fd,#c4b5fd,#fdba74" "php artisan serve" "php artisan site:watch" "npm run dev" --names=server,content,vite --kill-others',
+    ];
+    $composer['scripts']['watch'] = [
+        'Composer\\Config::disableProcessTimeout',
+        'npx concurrently -c "#c4b5fd,#fdba74" "php artisan site:watch" "npm run dev" --names=content,vite --kill-others',
+    ];
+
+    file_put_contents($file, json_encode($composer, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)."\n");
+}
+
+function install(string $project): int
+{
+    foreach (['composer install --no-interaction', 'npm install --no-audit --no-fund', 'php artisan site:build', 'npm run build'] as $step) {
+        out("\n  <b>\$ {$step}</b>");
+        passthru('cd '.escapeshellarg($project).' && '.$step, $status);
+
+        if ($status !== 0) {
+            return fail("{$step} failed");
+        }
+    }
+
+    out("\n  <g>Ready.</g> Run `composer dev` in {$project}.\n");
+
+    return 0;
+}
+
+/** @return array{0: list<string>, 1: array<string, string|true>} */
+function parseArguments(array $argv): array
+{
+    $arguments = $options = [];
+
+    foreach ($argv as $arg) {
+        if (preg_match('/^--([a-z-]+)(?:=(.*))?$/', $arg, $m)) {
+            $options[$m[1]] = $m[2] ?? true;
+        } else {
+            $arguments[] = $arg;
+        }
+    }
+
+    return [$arguments, $options];
+}
+
+function usage(): string
+{
+    return <<<'TXT'
+  Usage:
+    site init [directory] [options]     Create a site (default: in the current directory)
+
+  Options:
+    --name="My Site"                    Site name (default: from the directory name)
+    --description="…"                   Site description
+    --url=https://example.com           Site URL (default: http://localhost:8000)
+    --path=../el-site-builder           Require the package from a local path (development)
+    --install                           Then run composer install, npm install and the first build
+    --force                             Overwrite existing files (and the starter content)
+
+  In the site, use artisan: site:build, site:watch, site:new, site:export.
+TXT;
+}
+
+function help(): int
+{
+    out("\n  <b>el-site-builder</b>\n\n".usage()."\n");
+
+    return 0;
+}
+
+function out(string $line): void
+{
+    $tty = function_exists('posix_isatty') && posix_isatty(STDOUT);
+    echo preg_replace_callback('#<(b|g|r)>(.*?)</\1>#', fn ($m) => $tty ? ['b' => "\e[1m", 'g' => "\e[32m", 'r' => "\e[31m"][$m[1]].$m[2]."\e[0m" : $m[2], $line)."\n";
+}
+
+function fail(string $message): int
+{
+    fwrite(STDERR, "\n  {$message}\n\n");
+
+    return 1;
+}

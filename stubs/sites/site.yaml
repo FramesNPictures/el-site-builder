@@ -1,0 +1,20 @@
+# The site's settings, compiled with the content by `php artisan site:build`.
+name: {{SITE_NAME_YAML}}
+description: {{SITE_DESCRIPTION_YAML}}
+url: {{SITE_URL_YAML}}
+locale: en
+
+# Taxonomies: front matter lists with a page per term at /{taxonomy}/{term}
+taxonomies: [tags]
+
+# Menus: each item has a label and a page (path in sites/content), a url, or children.
+# Pages can also add themselves with `menu: header` in their front matter.
+menus:
+  header: []
+  footer: []
+
+# Old URLs: /old-path: /new-path
+redirects: {}
+
+contact:
+  to: ~

@@ -1,0 +1,31 @@
+@import 'tailwindcss';
+@plugin '@tailwindcss/typography';
+
+/* The site's own views, and the package's default views and components */
+@source '../views';
+@source '../app';
+@source '../content';
+@source '../../vendor/framesnpictures/el-site-builder/resources/views';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* `brand` is used by the default views: change it to the site's colour */
+@theme {
+    --font-sans: ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
+
+    --color-brand-50: var(--color-indigo-50);
+    --color-brand-100: var(--color-indigo-100);
+    --color-brand-200: var(--color-indigo-200);
+    --color-brand-300: var(--color-indigo-300);
+    --color-brand-400: var(--color-indigo-400);
+    --color-brand-500: var(--color-indigo-500);
+    --color-brand-600: var(--color-indigo-600);
+    --color-brand-700: var(--color-indigo-700);
+    --color-brand-800: var(--color-indigo-800);
+    --color-brand-900: var(--color-indigo-900);
+    --color-brand-950: var(--color-indigo-950);
+}
+
+[x-cloak] {
+    display: none !important;
+}

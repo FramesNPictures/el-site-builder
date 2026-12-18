@@ -1,0 +1,74 @@
+# AWS Lambda with Bref. Needs `npm install` (osls, serverless-lift), AWS credentials and APP_KEY. Deploy:
+#   composer install --no-dev --classmap-authoritative --no-interaction && npm ci && npm run build
+#   php artisan site:build --strict && php artisan view:clear && php artisan config:clear
+#   npx serverless deploy --stage <stage> && composer install --no-interaction
+service: my-site
+
+provider:
+    name: aws
+    region: eu-west-2
+    environment:
+        APP_ENV: ${param:appEnv}
+        APP_KEY: ${env:APP_KEY}
+        APP_DEBUG: 0
+        APP_URL: ${construct:website.url}
+        SITE_DATABASE: /var/task/.site.sqlite # built by site:build, read-only
+        DB_CONNECTION: sqlite
+        DB_DATABASE: /var/task/.site.sqlite
+        SESSION_DRIVER: array
+        CACHE_STORE: array
+        QUEUE_CONNECTION: sync
+        LOG_CHANNEL: stderr
+        LOG_STDERR_FORMATTER: Bref\Monolog\CloudWatchFormatter
+        MAIL_MAILER: ${env:MAIL_MAILER, 'log'}
+        SITE_CONTACT_TO: ${env:SITE_CONTACT_TO, ''}
+
+functions:
+    web:
+        handler: public/index.php
+        runtime: php-85-fpm
+        timeout: 28
+        events:
+            - httpApi: '*'
+
+    artisan:
+        handler: artisan
+        runtime: php-85-console
+        timeout: 300
+
+constructs:
+    website:
+        type: server-side-website
+        # domain: example.com
+        # certificate: arn:aws:acm:us-east-1:…
+        assets:
+            '/build/*': public/build
+            '/media/*': public/media
+            '/favicon.svg': public/favicon.svg
+
+params:
+    default:
+        appEnv: ${sls:stage}
+    prod:
+        appEnv: production
+
+package:
+    patterns:
+        - '!.env*'
+        - '!.idea/**'
+        - '!node_modules/**'
+        - '!public/build/**'
+        - 'public/build/manifest.json'
+        - '!public/media/**'
+        - '!public/hot'
+        - '!sites/content/**'
+        - '!sites/css/**'
+        - '!sites/js/**'
+        - '!tests/**'
+        - '!build/**'
+        - '!.site.sqlite.building'
+        - '.site.sqlite'
+
+plugins:
+    - ./vendor/bref/bref
+    - serverless-lift

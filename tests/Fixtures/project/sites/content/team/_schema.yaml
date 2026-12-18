@@ -1,0 +1,2 @@
+fields:
+  role: { type: string, required: true }

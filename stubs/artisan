@@ -1,0 +1,11 @@
+#!/usr/bin/env php
+<?php
+
+use Fnp\ElSiteBuilder\SiteApplication;
+use Symfony\Component\Console\Input\ArgvInput;
+
+define('LARAVEL_START', microtime(true));
+
+require __DIR__.'/vendor/autoload.php';
+
+exit(SiteApplication::create(__DIR__)->handleCommand(new ArgvInput));
